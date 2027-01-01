@@ -1,89 +1,31 @@
 /**
- * VECTOR MATHEMATICS UTILITIES
- * Location: backend/utils/vectorMath.js
- * 
- * Provides mathematical functions for iris embedding comparison:
- * - Cosine similarity calculation
- * - Euclidean distance calculation
- * - Vector normalization
- * - Embedding validation
+ * Compares two eye descriptions made by the frontend (irisProcessing.js).
  */
 
-/**
- * Calculate cosine similarity between two vectors
- * Formula: cos(θ) = (A · B) / (||A|| × ||B||)
- * Returns value between -1 and 1 (1 = identical, 0 = orthogonal, -1 = opposite)
- * 
- * @param {Array} vectorA - First embedding vector
- * @param {Array} vectorB - Second embedding vector
- * @returns {number} - Cosine similarity score
- */
-const cosineSimilarity = (vectorA, vectorB) => {
-  if (!vectorA || !vectorB || vectorA.length !== vectorB.length) {
+// Must match EMBEDDING_VERSION in frontend/src/utils/irisProcessing.js.
+const EMBEDDING_VERSION = 2;
+
+// Largest average difference that still counts as the same person, as a share of
+// the distance between the outer eye corners. Tuned on synthetic faces only.
+const MATCH_DISTANCE = 0.008;
+
+// Score shown for a pair sitting exactly on MATCH_DISTANCE.
+const THRESHOLD_PERCENT = 80;
+
+const embeddingDistance = (a, b) => {
+  if (!a || !b || a.length !== b.length) {
     throw new Error('Vectors must be of equal length');
   }
-
-  // Calculate dot product (A · B)
-  let dotProduct = 0;
-  let magnitudeA = 0;
-  let magnitudeB = 0;
-
-  for (let i = 0; i < vectorA.length; i++) {
-    dotProduct += vectorA[i] * vectorB[i];
-    magnitudeA += vectorA[i] * vectorA[i];
-    magnitudeB += vectorB[i] * vectorB[i];
-  }
-
-  // Calculate magnitudes ||A|| and ||B||
-  magnitudeA = Math.sqrt(magnitudeA);
-  magnitudeB = Math.sqrt(magnitudeB);
-
-  // Avoid division by zero
-  if (magnitudeA === 0 || magnitudeB === 0) {
-    return 0;
-  }
-
-  // Return cosine similarity
-  return dotProduct / (magnitudeA * magnitudeB);
+  return Math.sqrt(a.reduce((sum, v, i) => sum + (v - b[i]) ** 2, 0) / a.length);
 };
 
-/**
- * Calculate Euclidean distance between two vectors
- * Lower distance = more similar
- * 
- * @param {Array} vectorA - First embedding vector
- * @param {Array} vectorB - Second embedding vector
- * @returns {number} - Euclidean distance
- */
-const euclideanDistance = (vectorA, vectorB) => {
-  if (!vectorA || !vectorB || vectorA.length !== vectorB.length) {
-    throw new Error('Vectors must be of equal length');
-  }
-
-  let sumSquaredDiff = 0;
-
-  for (let i = 0; i < vectorA.length; i++) {
-    const diff = vectorA[i] - vectorB[i];
-    sumSquaredDiff += diff * diff;
-  }
-
-  return Math.sqrt(sumSquaredDiff);
-};
-
-/**
- * Normalize a vector to unit length
- * 
- * @param {Array} vector - Input vector
- * @returns {Array} - Normalized vector
- */
-const normalizeVector = (vector) => {
-  const magnitude = Math.sqrt(vector.reduce((sum, val) => sum + val * val, 0));
-  
-  if (magnitude === 0) {
-    return vector;
-  }
-
-  return vector.map(val => val / magnitude);
+/** @returns {{isMatch: boolean, similarity: number}} similarity is 0 to 100, for display */
+const compareEmbeddings = (a, b) => {
+  const distance = embeddingDistance(a, b);
+  return {
+    isMatch: distance <= MATCH_DISTANCE,
+    similarity: Math.max(0, 100 - (100 - THRESHOLD_PERCENT) * (distance / MATCH_DISTANCE)),
+  };
 };
 
 /**
@@ -109,7 +51,7 @@ const validateEmbedding = (embedding) => {
   }
 
   // Check if all values are numbers
-  const allNumbers = embedding.every(val => typeof val === 'number' && !isNaN(val));
+  const allNumbers = embedding.every(val => Number.isFinite(val));
   if (!allNumbers) {
     return { valid: false, message: 'All embedding values must be valid numbers' };
   }
@@ -123,42 +65,9 @@ const validateEmbedding = (embedding) => {
   return { valid: true, message: 'Valid embedding' };
 };
 
-/**
- * Calculate similarity percentage from cosine similarity
- * 
- * @param {number} cosineSim - Cosine similarity value (-1 to 1)
- * @returns {number} - Similarity percentage (0 to 100)
- */
-const toSimilarityPercentage = (cosineSim) => {
-  // Convert from [-1, 1] to [0, 100]
-  return ((cosineSim + 1) / 2) * 100;
-};
-
-/**
- * Compare two embeddings using multiple metrics
- * 
- * @param {Array} embeddingA - First embedding
- * @param {Array} embeddingB - Second embedding
- * @returns {Object} - Comparison results with multiple metrics
- */
-const compareEmbeddings = (embeddingA, embeddingB) => {
-  const cosine = cosineSimilarity(embeddingA, embeddingB);
-  const euclidean = euclideanDistance(embeddingA, embeddingB);
-  const percentage = toSimilarityPercentage(cosine);
-
-  return {
-    cosineSimilarity: cosine,
-    euclideanDistance: euclidean,
-    similarityPercentage: percentage,
-    isMatch: cosine >= 0.80 // 80% threshold
-  };
-};
-
 module.exports = {
-  cosineSimilarity,
-  euclideanDistance,
-  normalizeVector,
+  EMBEDDING_VERSION,
+  THRESHOLD_PERCENT,
+  compareEmbeddings,
   validateEmbedding,
-  toSimilarityPercentage,
-  compareEmbeddings
 };

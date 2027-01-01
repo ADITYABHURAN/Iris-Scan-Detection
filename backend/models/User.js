@@ -29,6 +29,9 @@ const UserSchema = new mongoose.Schema({
       message: 'Iris embedding must be exactly 128 dimensions'
     }
   },
+  embeddingVersion: {
+    type: Number // missing on accounts made before version 2
+  },
   createdAt: {
     type: Date,
     default: Date.now
@@ -39,9 +42,6 @@ const UserSchema = new mongoose.Schema({
   }
 });
 
-// Index for faster queries
-UserSchema.index({ username: 1 });
-
 // Instance method to update last login
 UserSchema.methods.updateLastLogin = function() {
   this.lastLogin = Date.now();
@@ -50,7 +50,7 @@ UserSchema.methods.updateLastLogin = function() {
 
 // Static method to find by username
 UserSchema.statics.findByUsername = function(username) {
-  return this.findOne({ username: username.toLowerCase() });
+  return this.findOne({ username: username.toLowerCase().trim() });
 };
 
 const User = mongoose.model('User', UserSchema);
