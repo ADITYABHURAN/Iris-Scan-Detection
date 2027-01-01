@@ -8,6 +8,7 @@
  */
 
 import axios from 'axios';
+import { EMBEDDING_VERSION } from '../utils/irisProcessing';
 
 // Base API URL - will use proxy in development, update for production
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
@@ -22,7 +23,8 @@ export const registerUser = async (username, irisEmbedding) => {
   try {
     const response = await axios.post(`${API_BASE_URL}/register`, {
       username,
-      irisEmbedding
+      irisEmbedding,
+      embeddingVersion: EMBEDDING_VERSION
     });
 
     return response.data;
@@ -50,7 +52,8 @@ export const loginUser = async (username, irisEmbedding) => {
   try {
     const response = await axios.post(`${API_BASE_URL}/login`, {
       username,
-      irisEmbedding
+      irisEmbedding,
+      embeddingVersion: EMBEDDING_VERSION
     });
 
     return response.data;

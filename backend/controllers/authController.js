@@ -4,11 +4,16 @@
  * 
  * Handles business logic for:
  * - User registration with iris embedding storage
- * - User authentication with cosine similarity comparison
+ * - User authentication by comparing eye descriptions
  */
 
 const User = require('../models/User');
-const { cosineSimilarity, validateEmbedding } = require('../utils/vectorMath');
+const {
+  EMBEDDING_VERSION,
+  THRESHOLD_PERCENT,
+  compareEmbeddings,
+  validateEmbedding
+} = require('../utils/vectorMath');
 
 /**
  * Register a new user
@@ -17,13 +22,20 @@ const { cosineSimilarity, validateEmbedding } = require('../utils/vectorMath');
  */
 exports.register = async (req, res) => {
   try {
-    const { username, irisEmbedding } = req.body;
+    const { username, irisEmbedding, embeddingVersion } = req.body;
 
     // Validation
-    if (!username || !irisEmbedding) {
+    if (typeof username !== 'string' || !username.trim() || !irisEmbedding) {
       return res.status(400).json({
         success: false,
         message: 'Username and iris embedding are required'
+      });
+    }
+
+    if (embeddingVersion !== EMBEDDING_VERSION) {
+      return res.status(400).json({
+        success: false,
+        message: 'This page is out of date. Please refresh and try again.'
       });
     }
 
@@ -38,6 +50,16 @@ exports.register = async (req, res) => {
 
     // Check if user already exists
     const existingUser = await User.findByUsername(username);
+    if (existingUser && existingUser.embeddingVersion !== EMBEDDING_VERSION) {
+      // Accounts from the old format can never match again, so let them enrol anew.
+      existingUser.set({ irisEmbedding, embeddingVersion });
+      await existingUser.save();
+      return res.status(201).json({
+        success: true,
+        message: 'User registered successfully',
+        user: { username: existingUser.username, createdAt: existingUser.createdAt }
+      });
+    }
     if (existingUser) {
       return res.status(409).json({
         success: false,
@@ -48,7 +70,8 @@ exports.register = async (req, res) => {
     // Create new user
     const newUser = new User({
       username: username.toLowerCase().trim(),
-      irisEmbedding
+      irisEmbedding,
+      embeddingVersion
     });
 
     await newUser.save();
@@ -65,6 +88,13 @@ exports.register = async (req, res) => {
     });
 
   } catch (error) {
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({
+        success: false,
+        message: Object.values(error.errors)[0].message
+      });
+    }
+
     console.error('Registration error:', error);
 
     if (error.code === 11000) {
@@ -89,13 +119,20 @@ exports.register = async (req, res) => {
  */
 exports.login = async (req, res) => {
   try {
-    const { username, irisEmbedding } = req.body;
+    const { username, irisEmbedding, embeddingVersion } = req.body;
 
     // Validation
-    if (!username || !irisEmbedding) {
+    if (typeof username !== 'string' || !username.trim() || !irisEmbedding) {
       return res.status(400).json({
         success: false,
         message: 'Username and iris embedding are required'
+      });
+    }
+
+    if (embeddingVersion !== EMBEDDING_VERSION) {
+      return res.status(400).json({
+        success: false,
+        message: 'This page is out of date. Please refresh and try again.'
       });
     }
 
@@ -117,18 +154,17 @@ exports.login = async (req, res) => {
       });
     }
 
-    // Calculate cosine similarity between stored and provided embeddings
-    const similarity = cosineSimilarity(user.irisEmbedding, irisEmbedding);
-    const similarityPercentage = (similarity * 100).toFixed(2);
+    if (user.embeddingVersion !== EMBEDDING_VERSION) {
+      return res.status(409).json({
+        success: false,
+        message: 'Eye matching was upgraded. Please register this username again.'
+      });
+    }
 
-    console.log(`🔍 Login attempt for ${username}: ${similarityPercentage}% similarity`);
+    const { isMatch, similarity } = compareEmbeddings(user.irisEmbedding, irisEmbedding);
+    const similarityPercentage = similarity.toFixed(2);
 
-    // Threshold for authentication (adjust based on testing)
-    // Typical values: 0.85-0.95 for strict matching
-    // Set to 0.95 for biometric security - different faces should NOT authenticate
-    const SIMILARITY_THRESHOLD = 0.95; // 95% similarity required
-
-    if (similarity >= SIMILARITY_THRESHOLD) {
+    if (isMatch) {
       // Authentication successful
       await user.updateLastLogin();
 
@@ -145,9 +181,9 @@ exports.login = async (req, res) => {
       // Authentication failed
       return res.status(401).json({
         success: false,
-        message: 'Authentication failed. Iris pattern does not match.',
+        message: 'Authentication failed. Your eyes do not match this account.',
         similarity: similarityPercentage,
-        threshold: (SIMILARITY_THRESHOLD * 100).toFixed(2)
+        threshold: THRESHOLD_PERCENT.toFixed(2)
       });
     }
 

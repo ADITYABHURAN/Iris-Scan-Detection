@@ -25,8 +25,7 @@ const corsOptions = {
   origin: process.env.NODE_ENV === 'production' 
     ? [
         'https://iris-scan.netlify.app',
-        'https://iris-scan-auth.netlify.app',
-        /\.netlify\.app$/
+        'https://iris-scan-auth.netlify.app'
       ]
     : ['http://localhost:3000', 'http://localhost:5000'],
   credentials: true

@@ -170,7 +170,6 @@ const IrisScanAuth = ({ mode, soundEnabled }) => {
     }));
 
     const embedding = extractIrisEmbedding(keypoints);
-    console.log(`🧬 Extracted embedding: ${embedding.length} dimensions`);
     return embedding;
   }, []);
 
@@ -298,13 +297,9 @@ const IrisScanAuth = ({ mode, soundEnabled }) => {
         setIsAnalyzing(false);
         setConfidenceScore(similarity);
         
-        if (similarity >= 80) {
-          setMessage(`✅ ${response.message} (${similarity}% match)`);
-          if (soundEnabled) audioFeedback.playSuccess();
-        } else {
-          setMessage(`❌ Authentication failed (${similarity}% match - needs 80%+)`);
-          if (soundEnabled) audioFeedback.playError();
-        }
+        // A failed match throws, so getting here means the server accepted it
+        setMessage(`✅ ${response.message} (${similarity}% match)`);
+        if (soundEnabled) audioFeedback.playSuccess();
         
         setUsername('');
         
@@ -447,7 +442,7 @@ const IrisScanAuth = ({ mode, soundEnabled }) => {
             <strong>Troubleshooting:</strong>
             <ul style={{ marginTop: '5px', paddingLeft: '20px' }}>
               <li>Check browser console (F12) for detailed logs</li>
-              <li>Ensure running on http://localhost (not https)</li>
+              <li>The first try can take up to a minute while the demo server wakes up</li>
               <li>Remove glasses for better detection</li>
               <li>Face camera directly (not at angle)</li>
             </ul>
